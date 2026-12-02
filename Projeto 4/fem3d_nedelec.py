@@ -384,7 +384,7 @@ def plot_slice(r, fname="campo_guia_fatia.png"):
     print("Figura salva em", fname)
 
 
-if __name__ == "__main__":
+def projeto4():
     use_gmsh = "--gmsh" in sys.argv
     which = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "p1"
     if which == "p1":
