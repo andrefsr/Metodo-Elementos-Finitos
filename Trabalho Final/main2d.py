@@ -11,7 +11,7 @@ import matplotlib.tri as mtri
 
 N = 5
 
-VX, VY, EToV, BCTags = msh.MeshReader2D('engine/dg2D/malhas/cavidade quadrada.msh')
+VX, VY, EToV, BCTags = msh.MeshReader2D('Trabalho Final/malhas/cavidade quadrada.msh')
 
 malha = stp.StartUp2D(N,EToV,VX,VY)
 
@@ -46,7 +46,7 @@ plt.tight_layout()
 
 plt.show()
 
-node = False
+node = True
 if node == True:
     x_nos = malha.x.flatten(order='F')
     y_nos = malha.y.flatten(order='F')

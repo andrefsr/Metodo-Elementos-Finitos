@@ -1,6 +1,6 @@
 import numpy as np
 
-import gmsh !!!!!!!!!!!!!!!!!!!!!!!!!
+# import gmsh !!!!!!!!!!!!!!!!!!!!!!!!!
 
 def MeshReader2D(nome_arquivo):
     """
