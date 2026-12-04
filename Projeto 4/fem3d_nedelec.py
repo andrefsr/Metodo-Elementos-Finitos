@@ -1,36 +1,3 @@
-"""
-Projeto 4 - FEM 3D com elementos de Nédélec (tipo 1, mais baixa ordem) em tetraedros.
-
-  P1) Cavidade ressonante retangular (a x b x c) com paredes PEC:
-          rot rot E = lambda E  em Omega,   n x E = 0  em dOmega
-      (na tabela, "lambda" é o número de onda  k = sqrt(autovalor), em 1/m, como em
-       lambda = sqrt((m pi/a)^2 + (n pi/b)^2 + (p pi/c)^2))
-  P2) Guia de onda retangular (WR340, TE10, 2,45 GHz) com obstáculo dielétrico 3D:
-          rot( (1/mu_r) rot E ) - k0^2 eps_r E = 0
-      PEC nas paredes laterais, condição absorvente de 1a ordem nas portas S1 (z = z1) e S2 (z = z2):
-          n x rot E + j beta n x (n x E) = -j 2 beta E_inc  (S1)        = 0  (S2)
-      e extração de R e T por ortogonalidade modal.
-
-Elemento de Nédélec de mais baixa ordem no tetraedro (uma função por aresta i->j):
-      N = lambda_i grad(lambda_j) - lambda_j grad(lambda_i)
-  Elemento de referência: vértices (0,0,0), (1,0,0), (0,1,0), (0,0,1); arestas
-  (0,1), (0,2), (0,3), (1,2), (1,3), (2,3);  rot N^ = 2 grad(lambda_i) x grad(lambda_j)  (constante).
-  Mapeamento  x = x0 + J xi,  J = [x1-x0, x2-x0, x3-x0]  (Piola):
-      N = J^{-T} N^,    rot N = (1/det J) J rot^ N^
-  Matrizes do elemento a partir do elemento de referência:
-      K_ab = int rot N_a . rot N_b dV = (J c_a . J c_b) / (6 |det J|),       c_a = rot^ N^_a
-      M_ab = int N_a . N_b dV = |det J| sum_pq G_pq int N^_a,p N^_b,q dxi,    G = (J^T J)^{-1}
-  O grau de liberdade de cada aresta é a circulação tangencial (orientação: do menor ao maior índice
-  global de nó). As equações das arestas sobre paredes PEC (n x E = 0) são ELIMINADAS do sistema.
-
-Malhas: gerador estruturado próprio (cada hexaedro dividido em 6 tetraedros, triangulação de Kuhn,
-conforme) e, opcionalmente, malhas não estruturadas do Gmsh (--gmsh).
-
-Uso:   python fem3d_nedelec.py p1  [--gmsh] [--fine]
-       python fem3d_nedelec.py p2  [--gmsh] [--nx N]
-
-Dependências: numpy, scipy, matplotlib  (e gmsh, só com --gmsh)
-"""
 import sys
 import itertools
 import numpy as np
@@ -45,10 +12,7 @@ G_REF = np.array([[-1.0, -1.0, -1.0], [1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]])
 REFV = np.array([[0.0, 0, 0], [1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]])
 CURL_REF = np.array([2 * np.cross(G_REF[i], G_REF[j]) for (i, j) in EDGES])   # (6,3)
 
-
-# ----------------------------------------------------------------------------
 # Malhas de tetraedros
-# ----------------------------------------------------------------------------
 def mesh_box(xs, ys, zs):
     """Grade (possivelmente não uniforme) de hexaedros, cada um dividido em 6 tetraedros (Kuhn)."""
     nx, ny, nz = len(xs) - 1, len(ys) - 1, len(zs) - 1
@@ -66,7 +30,6 @@ def mesh_box(xs, ys, zs):
             ids.append(idx(*p))
         tets.append(np.stack(ids, axis=1))
     return nodes, np.vstack(tets)
-
 
 def mesh_gmsh(lo, hi, h, obstacle=None):
     """Malha não estruturada do Gmsh (OCC) da caixa [lo,hi]; obstacle = (lo, hi) é fragmentado (conforme)."""
@@ -92,10 +55,7 @@ def mesh_gmsh(lo, hi, h, obstacle=None):
     table[np.asarray(tags, dtype=np.int64)] = np.asarray(xyz).reshape(-1, 3)
     return table[used], np.searchsorted(used, t)
 
-
-# ----------------------------------------------------------------------------
 # Elemento de referência, mapeamento, arestas
-# ----------------------------------------------------------------------------
 def ref_basis(xi):
     """Funções de base no elemento de referência: (nq, 6, 3)."""
     lam = np.stack([1 - xi.sum(axis=1), xi[:, 0], xi[:, 1], xi[:, 2]], axis=1)
@@ -106,20 +66,17 @@ _A, _B = (5 + 3 * np.sqrt(5)) / 20, (5 - np.sqrt(5)) / 20
 QT_PTS = np.array([[_B, _B, _B], [_A, _B, _B], [_B, _A, _B], [_B, _B, _A]])     # exata até grau 2
 QT_W = np.full(4, 1 / 24)
 
-
 def quad_tri(n):
     xg, wg = np.polynomial.legendre.leggauss(n)
     xg, wg = 0.5 * (xg + 1), 0.5 * wg
     U, V = np.meshgrid(xg, xg, indexing="ij")
     return np.stack([U.ravel(), (V * (1 - U)).ravel()], axis=1), (np.outer(wg, wg) * (1 - U)).ravel()
 
-
 def mapping(nodes, tets):
     x0 = nodes[tets[:, 0]]
     J = np.stack([nodes[tets[:, k]] - x0 for k in (1, 2, 3)], axis=2)               # J[e,:,k]
     det = np.linalg.det(J)
     return x0, J, det, np.linalg.inv(J)
-
 
 def edge_structure(tets, nn):
     nel = len(tets)
@@ -130,7 +87,6 @@ def edge_structure(tets, nn):
     uk, inv = np.unique(key.ravel(), return_inverse=True)
     uniq = np.stack([uk // nn, uk % nn], axis=1)                                     # (nE,2)
     return inv.reshape(nel, 6), sgn, uniq
-
 
 def element_matrices(nodes, tets, sgn):
     x0, J, det, invJ = mapping(nodes, tets)
@@ -144,12 +100,10 @@ def element_matrices(nodes, tets, sgn):
     S = sgn[:, :, None] * sgn[:, None, :]
     return Ke * S, Me * S
 
-
 def to_sparse(Ae, el_edges, nE):
     rows = np.repeat(el_edges, 6, axis=1).ravel()
     cols = np.tile(el_edges, (1, 6)).ravel()
     return sp.coo_matrix((Ae.ravel(), (rows, cols)), shape=(nE, nE)).tocsr()
-
 
 def wall_edges(nodes, uniq, walls, tol=1e-9):
     """Arestas contidas em algum plano de parede: walls = [(eixo, valor), ...] (ambos os nós no plano)."""
@@ -158,12 +112,8 @@ def wall_edges(nodes, uniq, walls, tol=1e-9):
         on |= (np.abs(nodes[uniq[:, 0], ax] - val) < tol) & (np.abs(nodes[uniq[:, 1], ax] - val) < tol)
     return on
 
-
-# ----------------------------------------------------------------------------
 # P1: cavidade ressonante
-# ----------------------------------------------------------------------------
 A_C, B_C, C_C = 1.0, 0.6, 0.4
-
 
 def cavity_modes(nmax=8):
     """Grupos de modos exatos [(lambda=k^2, k, multiplicidade, [rótulos])], ordenados por k."""
@@ -182,7 +132,6 @@ def cavity_modes(nmax=8):
         else:
             groups.append([lam, np.sqrt(lam), mult, [lab]])
     return groups
-
 
 def solve_cavity(nodes, tets, ngroups=8):
     """
@@ -204,7 +153,6 @@ def solve_cavity(nodes, tets, ngroups=8):
         out.append(np.sort(v))
     return groups, out
 
-
 def run_p1(use_gmsh=False, fine=False):
     sizes = [0.1, 0.05] + ([0.025] if fine else [])
     results = []
@@ -218,7 +166,6 @@ def run_p1(use_gmsh=False, fine=False):
         groups, lam = solve_cavity(nodes, tets)
         results.append((h, len(tets), groups, lam))
     return results
-
 
 def print_p1(results):
     groups = results[0][2]
@@ -246,16 +193,13 @@ def print_p1(results):
             print(f"  {'/'.join(labs):>8s}: alpha = {np.log(e1.max() / e2.max()) / np.log(2):.2f}")
 
 
-# ----------------------------------------------------------------------------
 # P2: guia de onda com obstáculo dielétrico
-# ----------------------------------------------------------------------------
 A_W, B_W = 86.36e-3, 43.18e-3
 F_W = 2.45e9
 K0 = 2 * np.pi * F_W / C0
 BETA = np.sqrt(K0 ** 2 - (np.pi / A_W) ** 2)
 LAMG = 2 * np.pi / BETA
 EPS_R, MU_R = 4.0, 1.0
-
 
 def boundary_faces(tets):
     """Faces de contorno (contadas uma vez): nós, tetraedro e índice local da face."""
@@ -265,7 +209,6 @@ def boundary_faces(tets):
     uniq, first, counts = np.unique(fs, axis=0, return_index=True, return_counts=True)
     sel = first[counts == 1]
     return fs[sel], sel // 4, sel % 4
-
 
 def port_data(nodes, tets, el_edges, sgn, nE, z0, e10=True):
     """
@@ -299,7 +242,6 @@ def port_data(nodes, tets, el_edges, sgn, nE, z0, e10=True):
         np.add.at(o, el_edges[e].ravel(), oe.ravel())
     return P, o
 
-
 def build_guide_mesh(zs, nx, hz=None, use_gmsh=False):
     """Domínio [0,a] x [0,b] x [z1,z2], origem de z no centro do obstáculo; obstáculo apoiado em y = 0."""
     L_obs = LAMG / 2
@@ -318,7 +260,6 @@ def build_guide_mesh(zs, nx, hz=None, use_gmsh=False):
                              np.linspace(L_obs / 2, z2, n1 + 1)])
         nodes, tets = mesh_box(xs, ys, zg)
     return nodes, tets, z1, z2, L_obs
-
 
 def solve_guide(zs, nx=8, hz=None, use_gmsh=False, obstacle=True):
     nodes, tets, z1, z2, L_obs = build_guide_mesh(zs, nx, hz, use_gmsh)
@@ -346,7 +287,6 @@ def solve_guide(zs, nx=8, hz=None, use_gmsh=False, obstacle=True):
     return dict(R=R, T=T, nel=len(tets), nE=nE, nodes=nodes, tets=tets, el_edges=el_edges, sgn=sgn, u=u,
                 z1=z1, z2=z2, L_obs=L_obs)
 
-
 def run_p2(use_gmsh=False, nx=8):
     print(f"WR340: a = {A_W*1e3:.2f} mm, b = {B_W*1e3:.2f} mm, f = {F_W/1e9:.2f} GHz, beta = {BETA:.4f} rad/m, "
           f"lambda_g = {LAMG*1e3:.2f} mm;  obstáculo: a/2 x b/2 x lambda_g/2, eps_r = {EPS_R:g}, mu_r = {MU_R:g}")
@@ -362,8 +302,7 @@ def run_p2(use_gmsh=False, nx=8):
               f"{T.real:+10.5f}{T.imag:+10.5f}j {abs(T):8.5f} {abs(R)**2 + abs(T)**2:11.6f}")
     return out
 
-
-def plot_slice(r, fname="campo_guia_fatia.png"):
+def plot_slice(r):
     """|E| nos centroides dos tetraedros próximos ao plano x = a/2 (vista z-y)."""
     nodes, tets, el_edges, sgn, u = r["nodes"], r["tets"], r["el_edges"], r["sgn"], r["u"]
     x0, J, det, invJ = mapping(nodes, tets)
@@ -380,17 +319,15 @@ def plot_slice(r, fname="campo_guia_fatia.png"):
     ax.add_patch(plt.Rectangle((-L / 2, 0), L, B_W * 1e3 / 2, fill=False, ec="c", lw=1.5))
     ax.set_xlabel("z (mm)"); ax.set_ylabel("y (mm)"); ax.set_aspect("equal")
     ax.set_title("Campo elétrico no guia (centroides dos tetraedros próximos a x = a/2); retângulo = obstáculo")
-    plt.tight_layout(); plt.savefig(fname, dpi=140)
-    print("Figura salva em", fname)
+    plt.tight_layout()
 
-
-def projeto4():
+def projeto4_p1():
     use_gmsh = "--gmsh" in sys.argv
-    which = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "p1"
-    if which == "p1":
-        print_p1(run_p1(use_gmsh, "--fine" in sys.argv))
-    else:
-        nx = int(sys.argv[sys.argv.index("--nx") + 1]) if "--nx" in sys.argv else 8
-        out = run_p2(use_gmsh, nx)
-        plot_slice(out["lambda_g"])
-        plt.show()
+    print_p1(run_p1(use_gmsh, "--fine" in sys.argv))
+
+def projeto4_p2():
+    use_gmsh = "--gmsh" in sys.argv
+    nx = int(sys.argv[sys.argv.index("--nx") + 1]) if "--nx" in sys.argv else 8
+    out = run_p2(use_gmsh, nx)
+    plot_slice(out["lambda_g"])
+    plt.show()
