@@ -17,8 +17,8 @@ malha = stp.StartUp2D(N,EToV,VX,VY)
 
 ### Condições iniciais
 #Ez = np.sin(np.pi*malha.x)*np.sin(np.pi*malha.y)
-Ez = np.zeros((malha.Np,malha.K))
-#Ez = np.exp(-(malha.x**2 + malha.y**2) / (0.1**2))
+# Ez = np.zeros((malha.Np,malha.K))
+Ez = np.exp(-(malha.x**2 + malha.y**2) / (0.1**2))
 Hx = np.zeros((malha.Np,malha.K))
 Hy = np.zeros((malha.Np,malha.K))
 
@@ -65,7 +65,7 @@ if node == True:
 
     plt.show()
 
-ani = False
+ani = True
 if ani == True:
     c0 = 299792458.0 # Velocidade da luz para o tempo físico
 
