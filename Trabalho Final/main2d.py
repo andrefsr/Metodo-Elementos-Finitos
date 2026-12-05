@@ -11,7 +11,7 @@ import matplotlib.tri as mtri
 
 N = 5
 
-VX, VY, EToV, BCTags = msh.MeshReader2D('Trabalho Final/malhas/cavidade quadrada.msh')
+VX, VY, EToV, BCTags = msh.MeshReader2D('Trabalho Final/malhas/cilindro_enterrado_furo_PEC.msh')
 
 malha = stp.StartUp2D(N,EToV,VX,VY)
 
