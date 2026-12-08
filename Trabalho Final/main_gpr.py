@@ -32,7 +32,7 @@ Hx = np.zeros((malha.Np, malha.K))
 Hy = np.zeros((malha.Np, malha.K))
 Ez = np.zeros((malha.Np, malha.K))
 
-FINAL_TIME = 3.5                     # c*t em metros  (~11.7 ns)
+FINAL_TIME = 3.0                     # c*t em metros  (~11.7 ns)
 Hx, Hy, Ez, pp, t, _ = Max.Maxwell2D(Hx, Hy, Ez, FINAL_TIME, malha, CFL=0.2, pml=True,
                                      fonte=tx, receptores=[rx], snap_every=20)
 

@@ -34,7 +34,7 @@ LT         = 1.0       # semi-lado do dominio total (fisico + PML): [-LT, LT]^2
 L_FIS      = 0.5       # fim da regiao fisica / inicio da PML (= L em sigmas() do Maxwell2D.py)
 Y_INT      = -0.15     # interface ar/solo (y > Y_INT e ar). None -> dominio inteiro e solo
 XC, YC     = 0.0, -0.40  # centro do cilindro
-RAIO       = 0.07      # raio do cilindro
+RAIO       = 0.05      # raio do cilindro
 EPS_R_SOLO = 6.0       # usado SO para dimensionar a malha (lambda_solo = lambda_ar/sqrt(eps_r))
 H_AR       = 0.15      # tamanho de elemento no ar
 H_CIL      = 0.022     # tamanho de elemento junto ao cilindro
