@@ -48,7 +48,7 @@ def sigmas(malha):
 
     return sigmax, sigmay, dx_sigmax, dy_sigmay
 
-def MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, time, sigmax, sigmay, dx_sigmax, dy_sigmay):
+def MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, time, sigmax, sigmay, dx_sigmax, dy_sigmay, fonte=None):
     '''Calcula o fluxo (lado direito) das equações de Maxwell 2D para o modo TM'''
 
     # 1. Achata as matrizes em 1D (ordem Fortran) para os mapas de conectividade funcionarem
@@ -105,17 +105,13 @@ def MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, time, sigmax, sigmay, dx
     rhsHy -= sigmax*(2*Hy + Px)
     rhsEz += - dx_sigmax * Qx + dy_sigmay *Qy
 
-    ######################
-    #f = 2
-    #rhsEz += 2*np.pi*f*np.sin(2.0 * np.pi * f * time)*np.exp(-(malha.x**2 + malha.y**2) / 0.1**2)
-    t0 = 0.5  # Instante em que o pulso atinge o pico
-    tau = 0.2
-
-    rhsEz += -2.0 * (time - t0) / (tau**2) * np.exp(-((time - t0) / tau)**2)*np.exp(-(malha.x**2 + malha.y**2) / 0.1**2)
+    ###### <<< FONTE (Tx): dEz/dt = ... - Jz(t)/eps  (substitui o pulso gaussiano fixo)
+    if fonte is not None:
+        fonte.aplica(rhsEz, time)
 
     return rhsHx, rhsHy, rhsEz, rhsPx, rhsPy, rhsQx, rhsQy
 
-def MaxwellRhs2D_PEC(Hx, Hy, Ez, malha, time):
+def MaxwellRhs2D_PEC(Hx, Hy, Ez, malha, time, fonte=None):
     '''Calcula o fluxo (lado direito) das equações de Maxwell 2D para o modo TM'''
 
     # 1. Achata as matrizes em 1D (ordem Fortran) para os mapas de conectividade funcionarem
@@ -157,16 +153,13 @@ def MaxwellRhs2D_PEC(Hx, Hy, Ez, malha, time):
     rhsHy =  Ezx + malha.LIFT @ (malha.Fscale * fluxHy) / 2.0
     rhsEz = CuHz + malha.LIFT @ (malha.Fscale * fluxEz) / 2.0
 
-    #f =2
-    #rhsEz += 2*np.pi*f*np.sin(2.0 * np.pi * f * time)*np.exp(-(malha.x**2 + malha.y**2) / 0.1**2)
-    #t0 = 0.5  # Instante em que o pulso atinge o pico
-    #tau = 0.2
-
-    #rhsEz += -2.0 * (time - t0) / (tau**2) * np.exp(-((time - t0) / tau)**2)*np.exp(-(malha.x**2 + malha.y**2) / 0.1**2)
+    ###### <<< FONTE (Tx)
+    if fonte is not None:
+        fonte.aplica(rhsEz, time)
 
     return rhsHx, rhsHy, rhsEz
 
-def Maxwell2D(Hx, Hy, Ez, FinalTime, malha,CFL,pml:bool):
+def Maxwell2D(Hx, Hy, Ez, FinalTime, malha, CFL, pml: bool, fonte=None, receptores=(), snap_every=1, calcular_erro=False):
     '''Integrate TM-mode Maxwell's until FinalTime starting with initial conditions Hx, Hy, Ez'''
     
     # 1. Matrizes do Runge-Kutta de Baixo Armazenamento (5 estágios, 4ª ordem)
@@ -248,9 +241,9 @@ def Maxwell2D(Hx, Hy, Ez, FinalTime, malha,CFL,pml:bool):
             
             # Chamada do RHS com todas as dependências corretas
             if apml == True:
-                rhsHx, rhsHy, rhsEz, rhsPx,rhsPy, rhsQx, rhsQy = MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, t_local, sigmax, sigmay, dx_sigmax, dy_sigmay)
+                rhsHx, rhsHy, rhsEz, rhsPx,rhsPy, rhsQx, rhsQy = MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, t_local, sigmax, sigmay, dx_sigmax, dy_sigmay, fonte)
             else:
-                rhsHx, rhsHy, rhsEz = MaxwellRhs2D_PEC(Hx,Hy,Ez,malha,t_local)
+                rhsHx, rhsHy, rhsEz = MaxwellRhs2D_PEC(Hx,Hy,Ez,malha,t_local, fonte)
             # Atualiza o residual
 
             resHx = rk4a[INTRK] * resHx + dt * rhsHx
@@ -280,20 +273,24 @@ def Maxwell2D(Hx, Hy, Ez, FinalTime, malha,CFL,pml:bool):
         if passo % 5 == 0:
             print(f"Tempo atual: {time:.4e} / {FinalTime:.4e}") 
         
-        t.append(time)
-        pp.append(Ez.copy())
+        for rx in receptores:                       # <<< Rx: grava Ez(t) a cada passo
+            rx.grava(time, Ez)
+        if passo % snap_every == 0:                 # <<< snapshots espaçados (evita GBs de RAM)
+            t.append(time)
+            pp.append(Ez.copy())
 
         # -------------------------------------------------------------
         # 2. DENTRO DO LOOP (onde você já estava colocando)
         # -------------------------------------------------------------
-        Ez_analitico = np.sin(malha.x)*np.sin(malha.y)*np.cos(np.sqrt(2)*time)
-        erro_quadrado = (Ez - Ez_analitico)**2
-        integral_erro = np.sum(malha.J * erro_quadrado)
-        En = np.sqrt(integral_erro) # Erro Absoluto L2
+        if calcular_erro:                           # <<< só faz sentido para o teste da cavidade
+            Ez_analitico = np.sin(malha.x)*np.sin(malha.y)*np.cos(np.sqrt(2)*time)
+            erro_quadrado = (Ez - Ez_analitico)**2
+            integral_erro = np.sum(malha.J * erro_quadrado)
+            En = np.sqrt(integral_erro) # Erro Absoluto L2
 
-        # Divide pelo referencial fixo, e nunca mais por zero!
-        erro_L2_real = En / wt_ref 
-        erro.append(erro_L2_real)
+            # Divide pelo referencial fixo, e nunca mais por zero!
+            erro_L2_real = En / wt_ref
+            erro.append(erro_L2_real)
 
         #time += dt
         #passo += 1
