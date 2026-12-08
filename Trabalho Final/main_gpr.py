@@ -4,12 +4,14 @@ import setup as stp
 import Maxwell2D as Max
 import mesh_reader as msh
 import fonte_gpr as fg
+import matplotlib.animation as animation
+import matplotlib.tri as mtri
 
 ### Driver: GPR 2D (modo TM) com antena Tx Ricker e receptor Rx -> A-scan
 
 C0 = 299792458.0
 N = 5
-ARQ_MALHA = 'Trabalho Final/malhas/cilindro_enterrado_furo_PEC.msh'
+ARQ_MALHA = 'Trabalho Final/cilindro_enterrado_furo_PEC.msh'
 
 VX, VY, EToV, BCTags = msh.MeshReader2D(ARQ_MALHA)
 malha = stp.StartUp2D(N, EToV, VX, VY)
@@ -50,3 +52,65 @@ for a in ax:
 plt.tight_layout()
 plt.savefig('ascan.png', dpi=130)
 plt.show()
+
+ani = True
+if ani == True:
+    c0 = 299792458.0 # Velocidade da luz para o tempo físico
+
+    # --- 2. CONFIGURAÇÃO DA FIGURA ESTÁTICA ---
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    # A triangulação só precisa ser calculada uma vez!
+    x_flat = malha.x.flatten(order='F')
+    y_flat = malha.y.flatten(order='F')
+    triangulacao = mtri.Triangulation(x_flat, y_flat)
+
+    # --- 3. A FUNÇÃO DE ATUALIZAÇÃO (O "Motor" da Animação) ---
+    def desenhar_quadro(frame):
+        """
+        Esta função é chamada automaticamente para cada quadro do vídeo.
+        O argumento 'frame' é o índice atual da lista (0, 1, 2, ...)
+        """
+        ax.clear() # Limpa o desenho anterior
+        
+        # Pega o campo e o tempo exatos deste quadro
+        Ez_atual = pp[frame].flatten(order='F')
+        tempo_atual = t[frame]
+        tempo_fisico_ns = (tempo_atual / c0) * 1e9
+        
+        # Desenha o novo contorno
+        ax.tricontourf(triangulacao, Ez_atual, levels=50, cmap='seismic', vmin=-1.0, vmax=1.0)
+        
+        # Formatação do gráfico
+        ax.set_title(f'Campo Ez - Tempo: {tempo_fisico_ns:.3f} ns')
+        ax.set_aspect('equal')
+        ax.set_xlim([-1, 1])
+        ax.set_ylim([-1, 1])
+        ax.set_xlabel('x')
+        ax.set_ylabel('y')
+        
+        # Print para você acompanhar o progresso no terminal
+        if frame % 10 == 0:
+            print(f"Renderizando quadro {frame}/{len(pp)}...", end='\r')
+
+    # --- 4. GERAÇÃO E SALVAMENTO DA ANIMAÇÃO ---
+    print("Iniciando a renderização do vídeo...")
+
+    # Pula de 20 em 20 índices: [0, 20, 40, 60...]
+    indices_para_animar = np.arange(0, len(pp), 20) 
+
+    # O FuncAnimation gerencia o loop automaticamente
+    animacao = animation.FuncAnimation(
+        fig, 
+        desenhar_quadro, 
+        frames=indices_para_animar, # Quantos quadros o vídeo terá
+        interval=200,              # Milissegundos entre cada quadro (se for exibir na tela)
+        blit=False                # Blit=False é mais seguro para tricontourf
+    )
+
+    # Salva como GIF usando o Pillow (já vem no Python)
+    animacao.save('propagacao_pml.gif', writer='pillow', fps=15, dpi=100)
+
+    print("\nRenderização concluída! Arquivo 'propagacao_pml.gif' salvo com sucesso.")
+    plt.close(fig) # Limpa a memória
+
