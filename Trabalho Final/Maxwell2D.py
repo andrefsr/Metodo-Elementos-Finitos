@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import aux_func as aux
 import setup
@@ -5,6 +6,13 @@ import materiais as mat
 import operators2D as op2D
 import matplotlib.pyplot as plt
 import matplotlib.tri as mtri
+
+# <<< GPU: 'cpu'  (padrao, NumPy)
+#          'cupy' (GPU, so Python/CuPy, sem codigo C: dgtd_cupy.py; erro se nao houver GPU)
+#          'gpu'  (GPU, kernels CUDA fundidos em C, deve ser a mais rapida: dgtd_gpu.py; erro se nao houver GPU)
+#          'auto' (como 'gpu' se houver GPU, senao CPU)
+#     Sem editar nenhum outro arquivo:  set DGTD_BACKEND=cupy   (Windows)   /   export DGTD_BACKEND=cupy   (Linux)
+BACKEND = os.environ.get('DGTD_BACKEND', 'cupy').strip().lower()
 
 mu0 = 4*np.pi*10**(-7)
 eps0 = 8.854*10**(-12)
@@ -162,7 +170,7 @@ def MaxwellRhs2D_PEC(Hx, Hy, Ez, malha, time, fonte=None):
 
     return rhsHx, rhsHy, rhsEz
 
-def Maxwell2D(Hx, Hy, Ez, FinalTime, malha, CFL, pml: bool, fonte=None, receptores=(), snap_every=1, calcular_erro=False):
+def Maxwell2D(Hx, Hy, Ez, FinalTime, malha, CFL, pml: bool, fonte=None, receptores=(), snap_every=1, calcular_erro=False, backend=None):
     '''Integrate TM-mode Maxwell's until FinalTime starting with initial conditions Hx, Hy, Ez'''
     
     # 1. Matrizes do Runge-Kutta de Baixo Armazenamento (5 estágios, 4ª ordem)
@@ -220,6 +228,29 @@ def Maxwell2D(Hx, Hy, Ez, FinalTime, malha, CFL, pml: bool, fonte=None, receptor
     # O passo de tempo básico
     cfl = CFL
     dt = cfl*np.min(dtscale) * rmin * (2.0/3.0) / malha.v_max   # <<< v_max = 1 (c) se eps_r, mu_r >= 1
+
+    # <<< GPU: mesmo dt, mesma assinatura, mesmo retorno; so o laco no tempo roda na placa
+    bk = (backend or BACKEND)
+    if bk in ('gpu', 'cupy', 'auto') and calcular_erro:
+        print('[Maxwell2D] calcular_erro=True nao e suportado na GPU; usando a CPU.')
+    elif bk == 'cupy':
+        import dgtd_cupy
+        if not dgtd_cupy.disponivel():
+            raise RuntimeError("DGTD_BACKEND=cupy, mas nao ha GPU CUDA/CuPy utilizavel. Instale cupy-cuda12x[ctk] "
+                               "(a 1050 Ti e Pascal: use CUDA 12.x) ou use DGTD_BACKEND=cpu.")
+        sig = (sigmax, sigmay, dx_sigmax, dy_sigmay) if apml else None
+        return dgtd_cupy.integrar_cupy(Hx, Hy, Ez, FinalTime, malha, dt, apml, sig, fonte, receptores,
+                                       snap_every, (rk4a, rk4b, rk4c))
+    elif bk in ('gpu', 'auto'):
+        import dgtd_gpu
+        if dgtd_gpu.disponivel():
+            sig = (sigmax, sigmay, dx_sigmax, dy_sigmay) if apml else None
+            return dgtd_gpu.integrar_gpu(Hx, Hy, Ez, FinalTime, malha, dt, apml, sig, fonte, receptores,
+                                         snap_every, (rk4a, rk4b, rk4c))
+        if bk == 'gpu':
+            raise RuntimeError("DGTD_BACKEND=gpu, mas nao ha GPU CUDA/CuPy utilizavel. Instale cupy-cuda12x "
+                               "(a 1050 Ti e Pascal: use CUDA 12.x) ou use DGTD_BACKEND=auto/cpu.")
+        print('[Maxwell2D] GPU indisponivel; usando a CPU.')
 
     pp = []
     t = []
