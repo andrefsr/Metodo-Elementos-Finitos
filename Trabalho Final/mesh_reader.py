@@ -2,7 +2,7 @@ import numpy as np
 
 # import gmsh !!!!!!!!!!!!!!!!!!!!!!!!!
 
-def MeshReader2D(nome_arquivo):
+def MeshReader2D(nome_arquivo, return_regions=False):
     """
     Lê um arquivo .msh do Gmsh (Version 2 ASCII) e extrai 
     as coordenadas dos vértices (VX, VY) e a conectividade (EToV).
@@ -13,6 +13,7 @@ def MeshReader2D(nome_arquivo):
     VY_list = []
     EToV_list = []
     BCTags_list = [] # Vai guardar as linhas das bordas
+    ETag_list = []   # <<< tag fisica (regiao/material) de cada triangulo
     
     i = 0
     while i < len(linhas):
@@ -61,6 +62,7 @@ def MeshReader2D(nome_arquivo):
                 if tipo_elemento == 2:
                     # Tipo 2 é um Triângulo! Salva na EToV
                     EToV_list.append(nos)
+                    ETag_list.append(tag_fisica)   # <<< regiao do triangulo
                     
                 elif tipo_elemento == 1:
                     # Tipo 1 é uma Linha (Borda). Guardamos para montar o BCType depois
@@ -97,6 +99,8 @@ def MeshReader2D(nome_arquivo):
     VX = np.array(VX, dtype=np.float64)
     VY = np.array(VY, dtype=np.float64)
 
+    if return_regions:   # <<< opcional: nao altera quem ja usa os 4 retornos
+        return VX, VY, EToV, BCTags_list, np.array(ETag_list)
     return VX, VY, EToV, BCTags_list
 
 import numpy as np

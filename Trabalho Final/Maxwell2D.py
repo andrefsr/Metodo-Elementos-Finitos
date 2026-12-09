@@ -1,6 +1,7 @@
 import numpy as np
 import aux_func as aux
 import setup
+import materiais as mat
 import operators2D as op2D
 import matplotlib.pyplot as plt
 import matplotlib.tri as mtri
@@ -76,13 +77,13 @@ def MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, time, sigmax, sigmay, dx
     dHy = dHy.reshape(shape_faces, order='F')
     dEz = dEz.reshape(shape_faces, order='F')
     
-    # 5. Fluxos de Fronteira (Upwind)
-    alpha = 1.0
-    ndotdH = malha.nx * dHx + malha.ny * dHy
-    
-    fluxHx =  malha.ny * dEz + alpha * (ndotdH * malha.nx - dHx)
-    fluxHy = -malha.nx * dEz + alpha * (ndotdH * malha.ny - dHy) # Corrigido para -dHy
-    fluxEz = -malha.nx * dHy + malha.ny * dHx - alpha * dEz
+    # 5. Fluxos de Fronteira (Upwind exato entre meios; reduz ao seu fluxo com alpha=1 se eps=mu=1)
+    #    Q = (Z+ dHt + dEz) * 2/(Z- + Z+),  dHt = componente tangencial (no plano) do salto de H
+    dHt = -malha.ny * dHx + malha.nx * dHy
+    Q = malha.fZp * dHt + malha.fZ1 * dEz
+    fluxHx =  malha.ny * malha.Zm * Q
+    fluxHy = -malha.nx * malha.Zm * Q
+    fluxEz = -Q
     
     # 6. Derivadas Locais (Operadores de Volume)
     # Agora passamos os argumentos que elas exigem
@@ -91,9 +92,10 @@ def MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, time, sigmax, sigmay, dx
     
     # 7. Montagem do RHS final: Volume + Fluxo(Borda)
     # Correção: LIFT exige multiplicação de matriz (@)
-    rhsHx = -Ezy + malha.LIFT @ (malha.Fscale * fluxHx) / 2.0
-    rhsHy =  Ezx + malha.LIFT @ (malha.Fscale * fluxHy) / 2.0
-    rhsEz = CuHz + malha.LIFT @ (malha.Fscale * fluxEz) / 2.0
+    # <<< MATERIAIS: eps_r dEz/dt = curl H - sigma Ez ;  mu_r dH/dt = -rot E
+    rhsHx = (-Ezy + malha.LIFT @ (malha.Fscale * fluxHx) / 2.0) * malha.invMu
+    rhsHy = ( Ezx + malha.LIFT @ (malha.Fscale * fluxHy) / 2.0) * malha.invMu
+    rhsEz = (CuHz + malha.LIFT @ (malha.Fscale * fluxEz) / 2.0) * malha.invEps - malha.cond_sobre_eps * Ez
 
     ###### Bloco ADE-PML
     rhsPx = sigmax * Hy
@@ -103,7 +105,7 @@ def MaxwellRhs2D_PML(Hx, Hy, Ez, Px, Py, Qx, Qy, malha, time, sigmax, sigmay, dx
 
     rhsHx -= sigmay*(2*Hx + Py)
     rhsHy -= sigmax*(2*Hy + Px)
-    rhsEz += - dx_sigmax * Qx + dy_sigmay *Qy
+    rhsEz += (- dx_sigmax * Qx + dy_sigmay * Qy) * malha.invEps   # <<< correcao da PML em Ez escala com 1/eps_r
 
     ###### <<< FONTE (Tx): dEz/dt = ... - Jz(t)/eps  (substitui o pulso gaussiano fixo)
     if fonte is not None:
@@ -137,21 +139,22 @@ def MaxwellRhs2D_PEC(Hx, Hy, Ez, malha, time, fonte=None):
     dHy = dHy.reshape(shape_faces, order='F')
     dEz = dEz.reshape(shape_faces, order='F')
     
-    # 5. Fluxos de Fronteira (Upwind)
-    alpha = 1.0
-    ndotdH = malha.nx * dHx + malha.ny * dHy
-    fluxHx =  malha.ny * dEz + alpha * (ndotdH * malha.nx - dHx)
-    fluxHy = -malha.nx * dEz + alpha * (ndotdH * malha.ny - dHy)
-    fluxEz = -malha.nx * dHy + malha.ny * dHx - alpha * dEz
+    # 5. Fluxos de Fronteira (Upwind exato entre meios; reduz ao seu fluxo com alpha=1 se eps=mu=1)
+    #    Q = (Z+ dHt + dEz) * 2/(Z- + Z+),  dHt = componente tangencial (no plano) do salto de H
+    dHt = -malha.ny * dHx + malha.nx * dHy
+    Q = malha.fZp * dHt + malha.fZ1 * dEz
+    fluxHx =  malha.ny * malha.Zm * Q
+    fluxHy = -malha.nx * malha.Zm * Q
+    fluxEz = -Q
 
     # 6. Derivadas Locais (Operadores de Volume)
     Ezx, Ezy = op2D.Grad2D(Ez, malha.rx, malha.sx, malha.ry, malha.sy, malha.Dr, malha.Ds)
     CuHx, CuHy, CuHz = op2D.Curl2D(Hx, Hy, None, malha.rx, malha.sx, malha.ry, malha.sy, malha.Dr, malha.Ds)
     
     # 7. Montagem do RHS final: Volume + Fluxo(Borda)
-    rhsHx = -Ezy + malha.LIFT @ (malha.Fscale * fluxHx) / 2.0
-    rhsHy =  Ezx + malha.LIFT @ (malha.Fscale * fluxHy) / 2.0
-    rhsEz = CuHz + malha.LIFT @ (malha.Fscale * fluxEz) / 2.0
+    rhsHx = (-Ezy + malha.LIFT @ (malha.Fscale * fluxHx) / 2.0) * malha.invMu
+    rhsHy = ( Ezx + malha.LIFT @ (malha.Fscale * fluxHy) / 2.0) * malha.invMu
+    rhsEz = (CuHz + malha.LIFT @ (malha.Fscale * fluxEz) / 2.0) * malha.invEps - malha.cond_sobre_eps * Ez
 
     ###### <<< FONTE (Tx)
     if fonte is not None:
@@ -182,6 +185,7 @@ def Maxwell2D(Hx, Hy, Ez, FinalTime, malha, CFL, pml: bool, fonte=None, receptor
                     2006345519317.0 / 3224310063776.0, 
                     2802321613138.0 / 2924317926251.0])
 
+    mat.garante_materiais(malha)       # <<< se voce nao aplicou materiais, assume vacuo
     time = 0.0
     apml = pml
     if apml == True:
@@ -215,7 +219,7 @@ def Maxwell2D(Hx, Hy, Ez, FinalTime, malha, CFL, pml: bool, fonte=None, receptor
     
     # O passo de tempo básico
     cfl = CFL
-    dt = cfl*np.min(dtscale) * rmin * (2.0/3.0)
+    dt = cfl*np.min(dtscale) * rmin * (2.0/3.0) / malha.v_max   # <<< v_max = 1 (c) se eps_r, mu_r >= 1
 
     pp = []
     t = []

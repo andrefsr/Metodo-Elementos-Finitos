@@ -5,7 +5,7 @@ Antena Tx (fonte Ricker) e Rx (receptor pontual) para o DGTD 2D - modo TM (Ez, H
 
 Convencao (mesma do seu Maxwell2D.py: unidades normalizadas, c = 1, tempo = c*t em metros):
 
-        dEz/dt = (rot H)_z - Jz / eps_r
+        eps_r dEz/dt = (rot H)_z - Jz        (aplique os materiais ANTES de criar a fonte)
 
 Jz(x,y,t) = amp * ricker(t) * g(x,y), com g uma gaussiana de integral 1  ->  Jz e uma
 "corrente de linha" (fio infinito em z) de forma de onda ricker(t). Isso e o analogo 2D do
@@ -66,7 +66,9 @@ class FonteRicker:
         g = g / integral
         self.k = np.where(g.max(axis=0) > 1e-10 * g.max())[0]      # so os elementos onde g != 0
         gk = g[:, self.k]
-        if eps_r is not None:                                       # Ez_t = ... - J/eps
+        if eps_r is None:                                           # usa o eps_r da malha (aplica_materiais),
+            eps_r = getattr(malha, "eps_r", None)                   # se ja tiver sido aplicado
+        if eps_r is not None:                                       # eps_r Ez_t = ... - Jz   =>   Ez_t = ... - Jz/eps_r
             gk = gk / eps_r[:, self.k]
         self.gk = gk
 
