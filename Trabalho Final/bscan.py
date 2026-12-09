@@ -36,7 +36,7 @@ def preparar(arq_malha, materiais):
 def rodar_posicao(malha, x_centro, final_time):
     """Uma simulacao (um A-scan) com o par Tx-Rx centrado em x_centro. Devolve (t, Ez_rx)."""
     fc = g.F_C_HZ / g.C0
-    tx = fg.FonteRicker(malha, xs=x_centro - g.OFFSET / 2, ys=g.Y_ANT, fc=fc, sigma_s=g.SIGMA_S)
+    tx = fg.FonteRicker(malha, xs=x_centro - g.OFFSET / 2, ys=g.Y_ANT, fc=fc)
     rx = fg.Receptor(malha, xr=x_centro + g.OFFSET / 2, yr=g.Y_ANT)
     Z = np.zeros((malha.Np, malha.K))
     with contextlib.redirect_stdout(io.StringIO()):                    # silencia o print de cada passo

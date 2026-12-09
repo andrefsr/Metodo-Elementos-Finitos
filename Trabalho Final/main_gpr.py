@@ -30,7 +30,7 @@ RODAR_FUNDO = False      # 2a simulacao sem o cilindro, para isolar o eco do alv
 def cenarios():
     """(arquivo da malha, materiais) do caso com alvo e do caso de fundo (sem alvo)."""
     if ALVO == 'pec':
-        return (('Trabalho Final/malhas/cilindro_enterrado_furo_PEC.msh', mat.MATERIAIS),
+        return (('Trabalho Final/cilindro_enterrado_furo_PEC.msh', mat.MATERIAIS),
                 ('cilindro_enterrado_fundo.msh', mat.MATERIAIS))
     fundo = copy.deepcopy(mat.MATERIAIS)
     fundo[3] = dict(fundo[2])
