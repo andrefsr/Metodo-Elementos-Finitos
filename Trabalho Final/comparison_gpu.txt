@@ -1,0 +1,10 @@
+==============================================================================
+4) Desempenho (mesmo problema, mesmos passos)
+
+CPU (NumPy)                 :    20.46 ms/passo
+GPU so Python (CuPy)        :     6.06 ms/passo   speedup  3.38x
+
+
+Estimativa (FINAL_TIME = 2.6 -> ~15340 passos por A-scan; B-scan padrao = 8 simulacoes):
+   CPU (NumPy)                 : 1 A-scan ~    5.2 min | B-scan ~   41.9 min
+   GPU so Python (CuPy)        : 1 A-scan ~    1.5 min | B-scan ~   12.4 min
