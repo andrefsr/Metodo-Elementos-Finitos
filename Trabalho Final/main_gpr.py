@@ -8,23 +8,38 @@ import materiais as mat
 import fonte_gpr as fg
 
 ### Driver: GPR 2D (modo TM) - antena Tx Ricker + Rx, solo com permissividade e cilindro enterrado.
-### Os materiais (eps_r, mu_r, sigma de cada regiao) ficam em materiais.py -> MATERIAIS.
+### Materiais (eps_r, mu_r, sigma por regiao): materiais.py -> MATERIAIS.
 
 C0 = 299792458.0
 N = 5
-ARQ_MALHA = 'Trabalho Final/cilindro_enterrado_furo_PEC.msh'
+
+# ------------------------------------ alvo -----------------------------------------
+# 'pec'       : cilindro metalico. Alvo = malha com furo (a parede vira PEC pelo proprio solver);
+#               fundo = MESMA malha externa com o furo preenchido por solo -> subtracao exata.
+# 'dieletrico': cilindro malhado com os materiais de MATERIAIS[3]; fundo = mesma malha com cilindro := solo.
+ALVO = 'pec'
 
 # ------------------------------ antena Tx / Rx -------------------------------------
 F_C_HZ = 600e6          # frequencia central do Ricker [Hz]
 Y_ANT = 0.00            # altura das antenas (interface ar/solo em y = -0.15; mantenha >= ~4*sigma_s acima dela)
 OFFSET = 0.20           # distancia Tx-Rx [m]
 FINAL_TIME = 2.6        # c*t [m]  (~8.7 ns)
-RODAR_FUNDO = False      # 2a simulacao sem o cilindro (cilindro := solo) para isolar o eco do alvo
+RODAR_FUNDO = False      # 2a simulacao sem o cilindro, para isolar o eco do alvo
 
 
-def simular(materiais, final_time, snap_every=20, verbose=True):
-    """Roda uma simulacao completa e devolve (t, Ez_rx), a fonte e os snapshots."""
-    VX, VY, EToV, BCTags, ETag = msh.MeshReader2D(ARQ_MALHA, return_regions=True)
+def cenarios():
+    """(arquivo da malha, materiais) do caso com alvo e do caso de fundo (sem alvo)."""
+    if ALVO == 'pec':
+        return (('Trabalho Final/malhas/cilindro_enterrado_furo_PEC.msh', mat.MATERIAIS),
+                ('cilindro_enterrado_fundo.msh', mat.MATERIAIS))
+    fundo = copy.deepcopy(mat.MATERIAIS)
+    fundo[3] = dict(fundo[2])
+    return (('cilindro_enterrado.msh', mat.MATERIAIS), ('cilindro_enterrado.msh', fundo))
+
+
+def simular(arq_malha, materiais, final_time, snap_every=20, verbose=True):
+    """Roda uma simulacao completa e devolve (t, Ez_rx), a fonte, os snapshots e a malha."""
+    VX, VY, EToV, BCTags, ETag = msh.MeshReader2D(arq_malha, return_regions=True)
     malha = stp.StartUp2D(N, EToV, VX, VY)
     mat.aplica_materiais(malha, ETag, materiais)               # <<< ANTES de criar a fonte
 
@@ -45,16 +60,18 @@ def simular(materiais, final_time, snap_every=20, verbose=True):
 
 
 def main(final_time=FINAL_TIME, rodar_fundo=RODAR_FUNDO):
+    (arq_alvo, mat_alvo), (arq_fundo, mat_fundo) = cenarios()
+
     # --- simulacao com o alvo ---
-    t_rx, ez_alvo, tx, pp, t, malha = simular(mat.MATERIAIS, final_time)
+    t_rx, ez_alvo, tx, pp, t, malha = simular(arq_alvo, mat_alvo, final_time)
     t_ns = t_rx / C0 * 1e9
 
-    # --- simulacao de fundo: cilindro com as propriedades do solo ---
+    # --- simulacao de fundo (sem alvo) ---
     ez_fundo = None
     if rodar_fundo:
-        fundo = copy.deepcopy(mat.MATERIAIS)
-        fundo[3] = dict(fundo[2])
-        _, ez_fundo, *_ = simular(fundo, final_time, verbose=False)
+        t_fundo, ez_fundo, *_ = simular(arq_fundo, mat_fundo, final_time, verbose=False)
+        if len(t_fundo) != len(t_rx) or not np.allclose(t_fundo, t_rx):
+            raise RuntimeError("alvo e fundo usaram passos de tempo diferentes; a subtracao nao e valida.")
 
     np.savez('ascan.npz', t=t_rx, t_ns=t_ns, Ez_alvo=ez_alvo,
              Ez_fundo=ez_fundo if ez_fundo is not None else np.nan)
@@ -65,7 +82,7 @@ def main(final_time=FINAL_TIME, rodar_fundo=RODAR_FUNDO):
     tt = np.linspace(0, final_time, 1000)
     ax[0].plot(tt / C0 * 1e9, tx.forma_de_onda(tt), 'k')
     ax[0].set(title='Fonte Jz(t): Ricker', xlabel='t [ns]', ylabel='amplitude')
-    ax[1].plot(t_ns, ez_alvo, 'r', label='com cilindro')
+    ax[1].plot(t_ns, ez_alvo, 'r', label=f'com cilindro ({ALVO})')
     if ez_fundo is not None:
         ax[1].plot(t_ns, ez_fundo, 'k--', lw=1, label='fundo (sem cilindro)')
         ax[1].legend()
@@ -77,6 +94,7 @@ def main(final_time=FINAL_TIME, rodar_fundo=RODAR_FUNDO):
     plt.tight_layout()
     plt.savefig('ascan.png', dpi=130)
     plt.show()
+
 
 if __name__ == '__main__':
     main()

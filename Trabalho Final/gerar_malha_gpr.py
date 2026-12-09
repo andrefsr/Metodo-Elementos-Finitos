@@ -21,6 +21,9 @@ Dois modos de cilindro:
   "furo_pec"   : o cilindro e um furo; o circulo vira contorno (physical curve 11) e o seu
                  solver atual ja o trata como PEC (toda face sem vizinho entra em mapB)
 
+Alem desses dois, o modo furo_pec grava cilindro_enterrado_fundo.msh: a MESMA malha externa, com o furo
+preenchido por solo, para obter o A-scan de fundo (sem alvo) sem diferencas de discretizacao entre malhas.
+
 Physical groups (tags):
   superficies : 1 = Ar, 2 = Solo, 3 = Cilindro
   curvas      : 10 = Contorno_Externo, 11 = Contorno_Cilindro (so no modo furo_pec)
@@ -33,8 +36,8 @@ from scipy.spatial import Delaunay
 LT         = 1.0       # semi-lado do dominio total (fisico + PML): [-LT, LT]^2
 L_FIS      = 0.5       # fim da regiao fisica / inicio da PML (= L em sigmas() do Maxwell2D.py)
 Y_INT      = -0.15     # interface ar/solo (y > Y_INT e ar). None -> dominio inteiro e solo
-XC, YC     = 0.0, -0.40  # centro do cilindro
-RAIO       = 0.05      # raio do cilindro
+XC, YC     = 0.0, -0.30  # centro do cilindro
+RAIO       = 0.07      # raio do cilindro
 EPS_R_SOLO = 6.0       # usado SO para dimensionar a malha (lambda_solo = lambda_ar/sqrt(eps_r))
 H_AR       = 0.15      # tamanho de elemento no ar
 H_CIL      = 0.022     # tamanho de elemento junto ao cilindro
@@ -238,7 +241,9 @@ def finaliza(p, tri, furo):
     ue, cont = np.unique(e, axis=0, return_counts=True)
     bnd = ue[cont == 1]
     mid = 0.5 * (p[bnd[:, 0]] + p[bnd[:, 1]])
-    no_circulo = np.abs(np.hypot(mid[:, 0] - XC, mid[:, 1] - YC) - RAIO) < 1e-9
+    # ponto medio de uma corda do poligono fica DENTRO do circulo (~R*cos(pi/n)), nao sobre ele:
+    # a aresta e do cilindro se o ponto medio esta no disco; as do contorno externo estao longe dele
+    no_circulo = np.hypot(mid[:, 0] - XC, mid[:, 1] - YC) < RAIO + 1e-9
     tag_lin = np.where(no_circulo, TAG_CIL_PEC, TAG_EXT)
     return p, tri, tags, bnd, tag_lin
 
@@ -269,12 +274,9 @@ def estatisticas(p, tri, tags, furo):
 
 
 def escreve_msh(nome, p, tri, tags, bnd, tag_lin, furo):
-    nomes = [(2, TAG_AR, "Ar"), (2, TAG_SOLO, "Solo")]
-    if not furo:
-        nomes.append((2, TAG_CIL, "Cilindro"))
-    nomes.append((1, TAG_EXT, "Contorno_Externo"))
-    if furo:
-        nomes.append((1, TAG_CIL_PEC, "Contorno_Cilindro"))
+    NOMES = {TAG_AR: (2, "Ar"), TAG_SOLO: (2, "Solo"), TAG_CIL: (2, "Cilindro"),
+             TAG_EXT: (1, "Contorno_Externo"), TAG_CIL_PEC: (1, "Contorno_Cilindro")}
+    nomes = [(NOMES[t][0], t, NOMES[t][1]) for t in sorted(set(tags.tolist()) | set(tag_lin.tolist()))]
     with open(nome, "w") as f:
         f.write("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n")
         f.write(f"$PhysicalNames\n{len(nomes)}\n")
@@ -292,6 +294,25 @@ def escreve_msh(nome, p, tri, tags, bnd, tag_lin, furo):
         for (a, b, c), t in zip(tri, tags):
             f.write(f"{k} 2 2 {t} {t} {a + 1} {b + 1} {c + 1}\n"); k += 1
         f.write("$EndElements\n")
+
+
+def malha_de_fundo(p, tri, tags, bnd, tag_lin):
+    """Fundo do A-scan (sem alvo): a MESMA malha do modo furo_pec, com o furo preenchido por um leque
+    de triangulos de solo (tag 2). Fora do cilindro os nos/elementos sao identicos aos da malha PEC,
+    entao a diferenca (com alvo - fundo) isola o eco sem erro de discretizacao entre malhas."""
+    r = np.hypot(p[:, 0] - XC, p[:, 1] - YC)
+    idx = np.where(np.abs(r - RAIO) < 1e-9)[0]
+    idx = idx[np.argsort(np.arctan2(p[idx, 1] - YC, p[idx, 0] - XC))]          # vertices do circulo, anti-horario
+    arestas_circ = {tuple(sorted(e)) for e in bnd[tag_lin == TAG_CIL_PEC].tolist()}
+    assert arestas_circ == {tuple(sorted((idx[i], idx[(i + 1) % len(idx)]))) for i in range(len(idx))}, \
+        "vertices do circulo nao formam o contorno do furo"
+    centro = len(p)
+    p2 = np.vstack([p, [XC, YC]])
+    leque = np.column_stack([np.full(len(idx), centro), idx, np.roll(idx, -1)])  # (centro, v_i, v_i+1): anti-horario
+    tri2 = np.vstack([tri, leque])
+    tags2 = np.concatenate([tags, np.full(len(leque), TAG_SOLO)])
+    manter = tag_lin == TAG_EXT                                                 # as arestas do circulo agora sao internas
+    return p2, tri2, tags2, bnd[manter], tag_lin[manter]
 
 
 def previa(nome_png, p, tri, tags, titulo):
@@ -323,6 +344,12 @@ def gerar(modo, pasta):
     previa(os.path.join(pasta, f"previa_malha{sufixo}.png"), p, tri, tags,
            f"GPR 2D - cilindro {'(furo PEC)' if furo else 'preenchido'} | K = {len(tri)}")
     print(f"   -> {arq}")
+    if furo:
+        p2, tri2, tags2, bnd2, tl2 = malha_de_fundo(p, tri, tags, bnd, tag_lin)
+        verifica(p2, tri2, tags2)
+        arq2 = os.path.join(pasta, "cilindro_enterrado_fundo.msh")
+        escreve_msh(arq2, p2, tri2, tags2, bnd2, tl2, False)
+        print(f"   -> {arq2}  (fundo: mesma malha externa, furo preenchido com solo; K = {len(tri2)})")
 
 
 if __name__ == "__main__":

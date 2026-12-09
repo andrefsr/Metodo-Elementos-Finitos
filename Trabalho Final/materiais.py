@@ -20,12 +20,16 @@ Z0 = 376.730313668  # impedancia do vacuo [ohm]
 
 # ======================================================================================
 #  EDITE AQUI:  tag fisica do .msh  ->  propriedades do meio
-#  (sigma em S/m. Tags: 1 = Ar, 2 = Solo, 3 = Cilindro)
+#  (sigma em S/m. Tags: 1 = Ar, 2 = Solo, 3 = Cilindro dieletrico)
+#
+#  Cilindro PEC (o seu caso): nao tem material. E um FURO na malha (cilindro_enterrado_furo_PEC.msh),
+#  e o solver ja trata a parede como PEC (toda face sem vizinho). A tag 3 so existe na malha
+#  cilindro_enterrado.msh (cilindro malhado) e so e usada com ALVO = 'dieletrico' em main_gpr.py.
 # ======================================================================================
 MATERIAIS = {
     1: dict(nome="Ar",       eps_r=1.0, mu_r=1.0, sigma=0.0),
     2: dict(nome="Solo",     eps_r=3.0, mu_r=1.0, sigma=0.0),
-    # 3: dict(nome="Cilindro", eps_r=1.0, mu_r=1.0, sigma=0.0),   # <-- PROVISORIO (duto vazio)
+    3: dict(nome="Cilindro", eps_r=1.0, mu_r=1.0, sigma=0.0),   # opcional/provisorio: so p/ ALVO = 'dieletrico'
 }
 
 
