@@ -11,7 +11,7 @@ import fonte_gpr as fg
 ### Materiais (eps_r, mu_r, sigma por regiao): materiais.py -> MATERIAIS.
 
 C0 = 299792458.0
-N = 5
+N = 3
 
 # ------------------------------------ alvo -----------------------------------------
 # 'pec'       : cilindro metalico. Alvo = malha com furo (a parede vira PEC pelo proprio solver);
